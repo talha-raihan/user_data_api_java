@@ -1,0 +1,300 @@
+# User Data API - Java Spring Boot Documentation
+# ==============================================
+
+## Project Overview
+A Spring Boot REST API for managing user data with parent-child relationship functionality. This is the Java version that uses MySQL database.
+
+## File Directory Structure
+```
+user_data_api_java/
+├── .gitattributes
+├── .gitignore
+├── checkstyle.xml          # Code quality and linting configuration
+├── mvnw                   # Maven wrapper script (Unix)
+├── mvnw.cmd               # Maven wrapper script (Windows)
+├── pom.xml                # Maven project configuration
+├── README.md              # Project documentation
+├── userdata_db.sql        # MySQL database schema
+├── src/
+│   ├── main/
+│   │   ├── java/
+│   │   │   └── com/
+│   │   │       └── example/
+│   │   │           └── userdataapi/
+│   │   │               ├── UserdataapiApplication.java  # Main application class
+│   │   │               ├── controller/
+│   │   │               │   ├── ChildController.java     # Child REST endpoints
+│   │   │               │   └── ParentController.java    # Parent REST endpoints
+│   │   │               ├── model/
+│   │   │               │   ├── Child.java               # Child entity model
+│   │   │               │   ├── Parent.java              # Parent entity model
+│   │   │               │   ├── User.java                # Base User entity model
+│   │   │               │   └── UserType.java            # User type enum
+│   │   │               ├── repository/
+│   │   │               │   ├── ChildRepository.java     # Child JPA repository
+│   │   │               │   └── ParentRepository.java   # Parent JPA repository
+│   │   │               └── service/
+│   │   │                   ├── ChildService.java       # Child business logic
+│   │   │                   └── ParentService.java      # Parent business logic
+│   │   └── resources/
+│   │       └── application.properties  # Spring Boot configuration
+│   └── test/
+│       └── java/
+│           └── com/
+│               └── example/
+│                   └── userdataapi/
+│                       ├── UserdataapiApplicationTests.java
+│                       └── service/
+│                           ├── ChildServiceTest.java    # Child service tests
+│                           └── ParentServiceTest.java   # Parent service tests
+└── target/                 # Compiled classes and build artifacts
+```
+
+## Technology Stack
+- **Framework**: Spring Boot 3.5.5
+- **Language**: Java 21
+- **Database**: MySQL 8.0+ with JPA/Hibernate
+- **Build Tool**: Maven
+- **Validation**: Jakarta Validation API
+- **Testing**: JUnit 5, Mockito
+- **Code Quality**: Checkstyle
+
+## Dependencies (pom.xml)
+- spring-boot-starter-web: REST API functionality
+- spring-boot-starter-data-jpa: Database ORM
+- mysql-connector-j: MySQL database driver
+- spring-boot-starter-validation: Input validation
+- spring-boot-starter-test: Testing framework
+- maven-checkstyle-plugin: Code quality enforcement
+
+## Database Configuration (application.properties)
+```properties
+spring.application.name=userdataapi
+spring.datasource.url=jdbc:mysql://localhost:3306/userdata_db
+spring.datasource.username=root
+spring.datasource.password=
+spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver
+spring.jpa.hibernate.ddl-auto=update
+spring.jpa.show-sql=true
+spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.MySQLDialect
+spring.jpa.properties.hibernate.format_sql=true
+server.port=8080
+```
+
+## Database Schema (userdata_db.sql)
+The application uses table-per-class inheritance with three tables:
+
+1. **users** - Base table:
+   - id (BIGINT, PK, AUTO_INCREMENT)
+   - first_name (VARCHAR(255), NOT NULL
+   - last_name (VARCHAR(255), NOT NULL
+   - user_type (ENUM('CHILD','PARENT'), NOT NULL
+
+2. **parents** - Extended table (inherits from users):
+   - id (BIGINT, PK, FK to users.id)
+   - street (VARCHAR(255), NOT NULL
+   - city (VARCHAR(255), NOT NULL
+   - state (VARCHAR(255), NOT NULL
+   - zip_code (VARCHAR(255), NOT NULL
+
+3. **children** - Extended table (inherits from users):
+   - id (BIGINT, PK, FK to users.id)
+   - parent_id (BIGINT, NOT NULL, FK to parents.id)
+
+## Code Architecture
+
+### 1. Models (JPA Entities)
+
+**User.java** - Abstract base class with JOINED inheritance
+- Fields: id, firstName, lastName, userType
+- Annotations: @Entity, @Inheritance(strategy = InheritanceType.JOINED), @Table(name = "users")
+- Validation: @NotBlank for firstName and lastName
+
+**Parent.java** - Extends User, adds address fields and children relationship
+- Fields: street, city, state, zipCode, children (List<Child>)
+- Relationships: @OneToMany(mappedBy = "parent", cascade = CascadeType.ALL, orphanRemoval = true)
+- Validation: @NotBlank for all address fields
+- Methods: addChild(), removeChild() for relationship management
+
+**Child.java** - Extends User, adds parent relationship
+- Fields: parent (Parent)
+- Relationships: @ManyToOne(fetch = FetchType.LAZY) with @JoinColumn(name = "parent_id")
+- Validation: @NotNull for parent field
+
+**UserType.java** - Enum for user types: PARENT, CHILD
+
+### 2. Repositories (JPA Interfaces)
+
+**ParentRepository.java** - Extends JpaRepository<Parent, Long>
+- Standard CRUD operations provided by Spring Data JPA
+
+**ChildRepository.java** - Extends JpaRepository<Child, Long>
+- Standard CRUD operations provided by Spring Data JPA
+
+### 3. Services (Business Logic)
+
+**ParentService.java** - Business logic for parent operations
+- Methods: getAllParents(), getParentById(), createParent(), updateParent(), deleteParent()
+- Cascade deletion: Children automatically deleted when parent is deleted (orphanRemoval = true)
+
+**ChildService.java** - Business logic for child operations
+- Methods: getAllChildren(), getChildById(), createChild(), updateChild(), deleteChild(), getChildrenByParentId()
+- Validation: Parent must exist before creating/updating child
+- Filtering: getChildrenByParentId() filters by parent ID
+
+### 4. Controllers (REST Endpoints)
+
+**ParentController.java** - REST endpoints for parents
+- Base path: /api/parents
+- Endpoints: GET /, GET /{id}, POST /, PUT /{id}, DELETE /{id}
+- Validation: @Valid for request body validation
+- Response codes: 200 OK, 201 Created, 404 Not Found
+
+**ChildController.java** - REST endpoints for children
+- Base path: /api/children
+- Endpoints: GET /, GET /{id}, GET /parent/{parentId}, POST /, PUT /{id}, DELETE /{id}
+- Validation: @Valid for request body validation
+- Error handling: Returns 400 Bad Request for validation errors
+- Response codes: 200 OK, 201 Created, 400 Bad Request, 404 Not Found
+
+### 5. Main Application
+
+**UserdataapiApplication.java** - Spring Boot main class
+- @SpringBootApplication annotation
+- Standard Spring Boot entry point
+
+## API Endpoints
+
+### Parent Endpoints:
+- GET    /api/parents          - Get all parents with their children
+- GET    /api/parents/{id}     - Get specific parent by ID
+- POST   /api/parents          - Create new parent
+- PUT    /api/parents/{id}     - Update parent
+- DELETE /api/parents/{id}     - Delete parent (cascades to children)
+
+### Child Endpoints:
+- GET    /api/children              - Get all children with parent info
+- GET    /api/children/{id}         - Get specific child by ID
+- GET    /api/children/parent/{id}  - Get children by parent ID
+- POST   /api/children              - Create new child
+- PUT    /api/children/{id}         - Update child
+- DELETE /api/children/{id}         - Delete child
+
+## Request/Response Examples
+
+### Create Parent:
+```json
+POST /api/parents
+{
+  "firstName": "John",
+  "lastName": "Doe",
+  "street": "123 Main St",
+  "city": "New York",
+  "state": "NY",
+  "zipCode": "10001"
+}
+
+Response: 201 Created
+{
+  "id": 1,
+  "firstName": "John",
+  "lastName": "Doe",
+  "userType": "PARENT",
+  "street": "123 Main St",
+  "city": "New York",
+  "state": "NY",
+  "zipCode": "10001"
+}
+```
+
+### Create Child:
+```json
+POST /api/children
+{
+  "firstName": "Jane",
+  "lastName": "Doe",
+  "parent": {
+    "id": 1
+  }
+}
+
+Response: 201 Created
+{
+  "id": 2,
+  "firstName": "Jane",
+  "lastName": "Doe",
+  "userType": "CHILD",
+  "parent": {
+    "id": 1,
+    "firstName": "John",
+    "lastName": "Doe",
+    "userType": "PARENT"
+  }
+}
+```
+
+## Validation Rules
+
+### Parent Validation:
+- firstName: Required, not blank
+- lastName: Required, not blank
+- street: Required, not blank
+- city: Required, not blank
+- state: Required, not blank
+- zipCode: Required, not blank
+
+### Child Validation:
+- firstName: Required, not blank
+- lastName: Required, not blank
+- parent: Required, must reference existing parent
+
+## Error Handling
+- 200 OK: Successful operation
+- 201 Created: Resource created successfully
+- 400 Bad Request: Validation errors or invalid input
+- 404 Not Found: Resource not found
+- 500 Internal Server Error: Server-side errors
+
+## Testing
+Run tests with: `mvn test` or `./mvnw test`
+
+Test files:
+- ParentServiceTest.java: Tests parent service functionality
+- ChildServiceTest.java: Tests child service functionality
+- Covers CRUD operations, validation, and error scenarios
+
+## Setup and Installation
+
+1. **Prerequisites**: Java 21, MySQL 8.0+, Maven 3.6+
+2. **Database Setup**: Create MySQL database 'userdata_db'
+3. **Configuration**: Update application.properties with database credentials
+4. **Build**: `mvn clean install`
+5. **Run**: `mvn spring-boot:run`
+6. **Access**: API available at http://localhost:8080
+
+## Usage Guidelines
+
+1. **Start with Parents**: Create parents first before creating children
+2. **Cascade Behavior**: Deleting a parent automatically deletes all associated children
+3. **Validation**: All fields are required as specified in validation rules
+4. **Relationships**: Children must reference existing parents
+5. **API Testing**: Use provided PowerShell or curl examples for testing
+
+## Code Quality Standards
+- Checkstyle enforcement for code consistency
+- Proper Java documentation
+- RESTful API design principles
+- Proper error handling and validation
+- Unit test coverage for business logic
+
+## Troubleshooting
+- Database connection: Verify MySQL is running and credentials are correct
+- Port conflicts: Change server.port in application.properties
+- Build issues: Run mvn clean install to refresh dependencies
+
+## Differences from Python Flask Version
+- Database: MySQL instead of SQLite
+- Framework: Spring Boot instead of Flask
+- ORM: JPA/Hibernate instead of SQLAlchemy
+- Language: Java instead of Python
+- More complex project structure with layered architecture
